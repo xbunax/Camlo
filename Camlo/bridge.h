@@ -11,6 +11,7 @@
 #import "Bridge/pathleak.h"
 #import "Bridge/CSStoreResolver.h"
 #import "Bridge/CAPackageHost.h"
+#import "Bridge/Hotd0gShim.h"
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 

@@ -184,7 +184,7 @@ final class CSStoreEngine: @unchecked Sendable {
         }
 
         let wq = WorseQueryBridge.shared
-        guard wq.hasUsableAppGroupContainer else { return }
+        guard wq.hasDirectWriteCapability else { return }
 
         if let saved = UserDefaults.standard.string(forKey: cachedStorePathKey), !saved.isEmpty {
             let cachesDir = (saved as NSString).deletingLastPathComponent
@@ -231,11 +231,13 @@ final class CSStoreEngine: @unchecked Sendable {
                 return false
             }
             var granted = fm.isReadableFile(atPath: cachesDir) || wq.hasActiveAccess(path: cachesDir)
-            if !granted && discovered.contains("/Containers/") {
-                granted = ensure(cachesDir) || ensure(containerRoot)
+            if !granted {
+                // Containers go through the Photos traversal route, Library through
+                // the LocalStorage fid= route (hotd0g handles both transparently).
+                granted = ensure(cachesDir) || ensure(containerRoot) || ensure(discovered)
             }
             let targetFile = granted ? (pickNewestStore(inCachesDir: cachesDir) ?? discovered) : discovered
-            if !fm.isReadableFile(atPath: targetFile) && targetFile.contains("/Containers/") {
+            if !fm.isReadableFile(atPath: targetFile) {
                 _ = ensure(containerRoot)
                 if !fm.isReadableFile(atPath: targetFile) { _ = ensure(targetFile) }
             }

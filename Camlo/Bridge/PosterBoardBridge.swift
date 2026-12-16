@@ -184,7 +184,7 @@ final class PosterBoardBridge: ObservableObject {
             isValid = rootGrant.0 && fm.fileExists(atPath: targetContainer)
         }
 
-        if !isValid && wq.hasUsableAppGroupContainer {
+        if !isValid && wq.hasDirectWriteCapability {
             CSStoreEngine.shared.invalidate()
             let recovered = CSStoreEngine.shared.resolvePosterBoardContainerPath()
             if !recovered.isEmpty {
@@ -229,7 +229,7 @@ final class PosterBoardBridge: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let wq = WorseQueryBridge.shared
             let groupID = wq.refreshAppGroup()
-            let groupUsable = wq.hasUsableAppGroupContainer
+            let groupUsable = wq.hasDirectWriteCapability
 
             var granted = false
             var resolvedPath = ""
@@ -282,7 +282,7 @@ final class PosterBoardBridge: ObservableObject {
             if granted {
                 finalMessage = Bi("已就绪 · 支持免电脑一键直写锁屏", "Ready · Direct 1-Tap Apply Enabled")
             } else if !groupUsable {
-                finalMessage = Bi("当前签名未携带可用 App Group，免电脑直写不可用，但可完整制作并导出 .tendies", "App Group entitlement missing; direct apply unavailable, .tendies export works normally")
+                finalMessage = Bi("当前环境无法启用免电脑直写，但可完整制作并导出 .tendies", "Direct apply unavailable in this environment; .tendies export works normally")
             } else if !lastDiagnosticError.isEmpty {
                 finalMessage = lastDiagnosticError
             } else {

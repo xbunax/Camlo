@@ -64,9 +64,9 @@
 ## 系统兼容性与直写原理
 
 - **iOS / iPadOS 26.0 – 26.7.2**（完整支持免电脑直写）
-- **iOS / iPadOS 27.0 – 27.2.1 / 27.3 beta 1**（完整支持免电脑直写）
+- **iOS / iPadOS 27.0 – 27.3**（完整支持免电脑直写；`27.3 beta 2+` 自动切换至 hotd0g 通道）
 
-> 💡 由于锁屏管理进程 `com.apple.PosterBoard` 属于标准应用数据容器（`/var/mobile/Containers/Data/Application/<UUID>`），基于 `CSStore2` + `worse_query` 的跨容器沙盒桥接在 **iOS 26 与 iOS 27 全系**均可稳定免电脑直写（需由 SideStore / AltStore / Feather / 个人或企业证书等签名工具保留至少一个有效 `App Group` 权限；无 `App Group` 环境下仍可 100% 正常创作并导出标准 `.tendies` 壁纸包）。
+> 💡 由于锁屏管理进程 `com.apple.PosterBoard` 属于标准应用数据容器（`/var/mobile/Containers/Data/Application/<UUID>`），基于 `CSStore2` + `worse_query` / `hotd0g` 的跨容器沙盒桥接在 **iOS 26 与 iOS 27 全系（含 27.3 beta 2+）**均可稳定免电脑直写：旧系统使用 App Group 容器查询，`iOS 27.3 beta 2+` 自动回退至 hotd0g 的 `siriactionsd` 书签解析 + `PhotosFileProvider` 路径穿越链（需由 SideStore / AltStore / Feather / 个人或企业证书等签名工具保留至少一个有效 `App Group` 权限；无 `App Group` 环境下仍可 100% 正常创作并导出标准 `.tendies` 壁纸包）。
 
 ---
 
@@ -110,5 +110,6 @@ chmod +x ./ipabuild.sh
 - **[frs0n/placard](https://github.com/frs0n/placard)**：提供 App Group 缓存守卫、已装锁屏管理、多扩展识别与社区壁纸聚合等**产品功能与交互灵感**；
 - **[jailbreakdotparty/Erosion](https://github.com/jailbreakdotparty/Erosion)**（by `jailbreakdotparty`、`lunginspector`、`neonmodder123`、`skadz108`）：提供 `CSStore2` 容器路径解析、`PosterBoard` 锁屏画廊注入与免越狱注销参考；
 - **[forcequitOS/worse_query](https://github.com/forcequitOS/worse_query)**（by `forcequit` & `0xjohnnydev`）：提供 iOS 应用沙盒跨容器读写核心研究；
+- **[lostfnm/hotd0g](https://github.com/lostfnm/hotd0g)**（by `Simon Münch` / `lostfnm`）：提供 iOS 15.0 – 27.3 的 `VoiceShortcuts` 书签解析与 `PhotosFileProvider` 路径穿越沙盒逃逸研究，用于 `iOS 27.3 beta 2+` 直写通道；
 - **[CAPlayground](https://github.com/CAPlayground/CAPlayground)**、**[CAPlayground/wallpapers](https://github.com/CAPlayground/wallpapers)**、**[Nugget](https://github.com/leminlimez/Nugget)** & **[SerStars/nugget-wallpapers](https://github.com/SerStars/nugget-wallpapers)**：推动 Core Animation `CAML` / `.tendies` 开放格式与开源社区壁纸库；
 - **[ZIPFoundation](https://github.com/weichsel/ZIPFoundation)**（by `Thomas Zoechling`）：高性能 Swift 压缩与归档支持。

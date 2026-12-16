@@ -49,7 +49,7 @@
 
 ## System Compatibility & How Direct Apply Works
 
-- **iOS / iPadOS 26.0 – 26.7.2** & **iOS / iPadOS 27.0 – 27.2.1 / 27.3 beta 1**: Full 1-tap on-device apply support (since `com.apple.PosterBoard` resides in `/var/mobile/Containers/Data/Application`, `CSStore2` + `worse_query` direct container injection works across both iOS 26 and iOS 27).
+- **iOS / iPadOS 26.0 – 26.7.2** & **iOS / iPadOS 27.0 – 27.3**: Full 1-tap on-device apply support. Since `com.apple.PosterBoard` resides in `/var/mobile/Containers/Data/Application`, `CSStore2` + `worse_query` works on older builds, and `iOS 27.3 beta 2+` automatically switches to the **hotd0g** `siriactionsd` bookmark-resolution + `PhotosFileProvider` traversal chain.
 
 > 💡 Direct on-device `PosterBoard` apply requires at least one valid `App Group` entitlement injected by your signing tool (**SideStore, AltStore, Feather, Sideloadly, Impactor, iLoader**, or a developer certificate with App Group enabled). Without an App Group entitlement, creation, cloud browsing, and `.tendies` export remain 100% functional.
 
@@ -86,5 +86,6 @@ Released under the **[GNU General Public License v3.0 (GPLv3)](../LICENSE)**. Al
 - **[frs0n/placard](https://github.com/frs0n/placard)** for **feature & UX inspiration** (App Group cache guarding, installed Lock Screen manager, multi-extension support & community gallery concepts)
 - **[jailbreakdotparty/Erosion](https://github.com/jailbreakdotparty/Erosion)** (`lunginspector`, `neonmodder123`, `skadz108`) for `CSStore2` container resolution, `PosterBoard` injection, and jailed respring references
 - **[forcequitOS/worse_query](https://github.com/forcequitOS/worse_query)** (`forcequit` & `0xjohnnydev`) for iOS cross-container sandbox research
+- **[lostfnm/hotd0g](https://github.com/lostfnm/hotd0g)** (`Simon Münch` / `lostfnm`) for the iOS 15.0 – 27.3 `VoiceShortcuts` bookmark-resolution & `PhotosFileProvider` traversal sandbox escape used on `iOS 27.3 beta 2+`
 - **[CAPlayground](https://github.com/CAPlayground/CAPlayground)** & **[CAPlayground/wallpapers](https://github.com/CAPlayground/wallpapers)**, **[Nugget](https://github.com/leminlimez/Nugget)** & **[SerStars/nugget-wallpapers](https://github.com/SerStars/nugget-wallpapers)** for open `.tendies` / CAML specs and community wallpaper catalogs
 - **[ZIPFoundation](https://github.com/weichsel/ZIPFoundation)** by `Thomas Zoechling`

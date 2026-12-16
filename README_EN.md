@@ -12,7 +12,7 @@
     <a href="./wallpapers/README.md">🎨 76 Official Cloud Packs</a>
   </p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.3.4-6A4DF5?style=flat-square">
-  <img alt="Platform" src="https://img.shields.io/badge/iOS%20%2F%20iPadOS%20%2F%20iPhone%20Duo-26.0%20%E2%80%93%2027.3b1-FF6B7A?style=flat-square">
+  <img alt="Platform" src="https://img.shields.io/badge/iOS%20%2F%20iPadOS%20%2F%20iPhone%20Duo-26.0%20%E2%80%93%2027.3-FF6B7A?style=flat-square">
   <img alt="IPA Size" src="https://img.shields.io/badge/IPA-~9%20MB-10B981?style=flat-square">
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square"></a>
 </div>
@@ -32,7 +32,7 @@
 </div>
 
 > [!WARNING]
-> **Important Version Notice (2026-11-17)**: Apple has **patched `worse_query` in `iOS / iPadOS 27.3 beta 2` (`24C5049d`)**. On-device **Computer-Free Direct Write is supported up to `27.3 beta 1` only** (`27.3 beta 2+` can still craft and export `.tendies` packs). Stay on `27.2.1 – 27.3 beta 1` and disable automatic updates if you rely on on-device direct write.
+> **Important Version Notice (2026-12-16)**: Apple **patched `worse_query` in `iOS / iPadOS 27.3 beta 2` (`24C5049d`)**. Camlo now integrates the **[lostfnm/hotd0g](https://github.com/lostfnm/hotd0g)** sandbox escape (`VoiceShortcuts` bookmark resolution + `PhotosFileProvider` path traversal), so **on-device 1-tap direct write still works across `iOS / iPadOS 26.0 – 27.3`**. On `27.3 beta 2+` Camlo automatically prefers the hotd0g channel and keeps `worse_query` for older builds.
 
 ---
 
@@ -48,7 +48,7 @@
 
 ## 📲 Download & Install
 
-Works on **iOS / iPadOS 26.0 – 27.3 beta 1** — no jailbreak and no PC required.
+Works on **iOS / iPadOS 26.0 – 27.3** — no jailbreak and no PC required.
 
 ### Option A: Subscribe to the Auto-Updating Source (Recommended)
 

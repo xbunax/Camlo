@@ -12,7 +12,7 @@
     <a href="./wallpapers/README.md">🎨 76 套官方壁纸图鉴</a>
   </p>
   <img alt="Version" src="https://img.shields.io/badge/Version-v1.3.4-6A4DF5?style=flat-square">
-  <img alt="Platform" src="https://img.shields.io/badge/iOS%20%2F%20iPadOS%20%2F%20iPhone%20Duo-26.0%20%E2%80%93%2027.3b1-FF6B7A?style=flat-square">
+  <img alt="Platform" src="https://img.shields.io/badge/iOS%20%2F%20iPadOS%20%2F%20iPhone%20Duo-26.0%20%E2%80%93%2027.3-FF6B7A?style=flat-square">
   <img alt="IPA Size" src="https://img.shields.io/badge/IPA-~9%20MB-10B981?style=flat-square">
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square"></a>
 </div>
@@ -32,7 +32,7 @@
 </div>
 
 > [!WARNING]
-> **系统版本重要提醒（2026-11-17）**：苹果已于 **`iOS / iPadOS 27.3 beta 2`（Build `24C5049d`）** 封堵 `worse_query` 沙盒漏洞，**免电脑直写通道最高仅支持至 `27.3 beta 1`**（`27.3 beta 2` 及以上仅支持制作并导出 `.tendies` 壁纸包）。需要免电脑直写的用户请停留在 `27.2.1 – 27.3 beta 1` 并关闭自动更新。
+> **系统版本重要提醒（2026-12-16）**：苹果已于 **`iOS / iPadOS 27.3 beta 2`（Build `24C5049d`）** 封堵 `worse_query` 沙盒漏洞。Camlo 已集成 **[lostfnm/hotd0g](https://github.com/lostfnm/hotd0g)** 的 `VoiceShortcuts` 书签解析 + `PhotosFileProvider` 路径穿越沙盒逃逸链，**`iOS / iPadOS 26.0 – 27.3` 仍然支持免电脑一键直写锁屏**（在 `27.3 beta 2+` 上会自动优先使用 hotd0g 通道，旧系统继续使用 `worse_query`）。
 
 ---
 
@@ -48,7 +48,7 @@
 
 ## 📲 下载与安装
 
-支持 **iOS / iPadOS 26.0 – 27.3 beta 1**，无需越狱、无需连接电脑。
+支持 **iOS / iPadOS 26.0 – 27.3**，无需越狱、无需连接电脑。
 
 ### 方式一：一键订阅软件源（推荐，支持应用内更新）
 

@@ -93,7 +93,7 @@ struct SystemStatusView: View {
                 } header: {
                     Text(Bi("锁屏容器直写引擎 (iOS 26 / iOS 27)", "PosterBoard Bridge (iOS 26 & 27)"))
                 } footer: {
-                    Text(Bi("提示：使用 SideStore / AltStore / 巨魔 / 个人证书签名安装时，请确保保留 App Group 权限以启用免电脑直写；无 App Group 环境下仍可完整创作并导出 .tendies。", "Keep an App Group entitlement when signing with SideStore/AltStore/Xcode to enable 1-tap on-device apply."))
+                    Text(Bi("提示：使用 SideStore / AltStore / 巨魔 / 个人证书签名安装时，请确保保留 App Group 权限以启用免电脑直写；iOS 27.3 beta 2+ 会自动改用 hotd0g 沙盒逃逸通道（无需降级系统）；无 App Group 环境下仍可完整创作并导出 .tendies。", "Keep an App Group entitlement when signing with SideStore/AltStore/Xcode. On iOS 27.3 beta 2+, Camlo automatically uses the hotd0g sandbox-escape channel, so no downgrade is needed; without an App Group you can still create and export .tendies."))
                 }
 
                 // 2. Safe Maintenance & Cleanup

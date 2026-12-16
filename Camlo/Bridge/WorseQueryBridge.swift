@@ -17,6 +17,7 @@ final class WorseQueryBridge: @unchecked Sendable {
     private let queryLock = NSLock()
     private var activeHandles: [String: Int64] = [:]
     private var handleOrder: [String] = []
+    private var hotd0gHandles: Set<Int64> = []
     private let maxActiveHandles = 160
     private var preferredAltFlags: Bool? = nil
     private(set) var usableAppGroups: [String] = []
@@ -46,6 +47,44 @@ final class WorseQueryBridge: @unchecked Sendable {
         if !groups.isEmpty { return true }
         guard !primary.isEmpty else { return false }
         return fm.containerURL(forSecurityApplicationGroupIdentifier: primary) != nil
+    }
+
+    /// hotd0g (VoiceShortcuts bookmark resolution sandbox escape) supports
+    /// iOS 15.0 through 27.3 (RC). iOS 27.3 beta 2+ patched `worse_query`, so the
+    /// hotd0g chain becomes the primary grant path there.
+    static var isHotd0gSupported: Bool {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        if v.majorVersion < 27 { return v.majorVersion >= 15 }
+        if v.majorVersion == 27 { return v.minorVersion <= 3 }
+        return false
+    }
+
+    /// iOS 27.3 (beta 2+) patched `worse_query`; prefer hotd0g there.
+    static var prefersHotd0g: Bool {
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return v.majorVersion == 27 && v.minorVersion >= 3
+    }
+
+    /// True when at least one supported sandbox-grant channel is available
+    /// (App Group container query or the hotd0g fallback).
+    var hasDirectWriteCapability: Bool {
+        hasUsableAppGroupContainer || Self.isHotd0gSupported
+    }
+
+    private static func errorMessage(for res: Int64) -> String? {
+        switch res {
+        case -1: return Bi("无法访问 App Group 容器（请使用保留 App Group 权限的签名工具安装）", "Cannot access App Group container (re-sign with App Group preserved)")
+        case -2: return Bi("解析系统容器函数失败", "Failed to resolve containermanager symbols")
+        case -3: return Bi("创建容器查询句柄失败", "Failed to create container query")
+        case -4: return Bi("创建符号链接失败", "Failed to create symlink")
+        case -5: return Bi("系统沙盒查询被拒绝（当前系统版本可能已修补 worse_query）", "Sandbox query denied (worse_query may be patched on this iOS build)")
+        case -6: return Bi("内核未下发沙盒扩展令牌", "Kernel did not issue sandbox extension token")
+        case -7: return Bi("消费沙盒扩展令牌失败", "Failed to consume sandbox extension token")
+        case -8: return Bi("内核未授予目标路径访问权限", "Kernel did not grant open permission for target path")
+        case -255: return Bi("目标容器路径不存在", "Target container path does not exist")
+        default:
+            return res < 0 ? Bi("容器访问授权失败（错误码 \(res)）", "Container access grant failed (code \(res))") : nil
+        }
     }
 
     private static func detectAppGroups(fm: FileManager) -> (usable: [String], primary: String) {
@@ -258,18 +297,49 @@ final class WorseQueryBridge: @unchecked Sendable {
             handleLock.unlock()
             return nil
         }
-        if canOpenTarget(realPath),
-           (!requireWrite || (fm.isReadableFile(atPath: realPath) && fm.isWritableFile(atPath: realPath))) {
+        let readable = fm.isReadableFile(atPath: realPath)
+        let writable = !requireWrite || fm.isWritableFile(atPath: realPath)
+        if readable && writable {
             touchHandleOrderLocked(realPath)
             handleLock.unlock()
             return existing
         }
         _ = removeHandleLocked(for: realPath)
         handleLock.unlock()
-        if existing >= 0 {
-            worse_query_release(existing)
-        }
+        releaseHandle(existing)
         return nil
+    }
+
+    /// Releases a handle through the channel that minted it.
+    private func releaseHandle(_ handle: Int64) {
+        guard handle >= 0 else { return }
+        handleLock.lock()
+        let isHotd0g = hotd0gHandles.remove(handle) != nil
+        handleLock.unlock()
+        if isHotd0g {
+            hd_grant_release(handle)
+        } else {
+            worse_query_release(handle)
+        }
+    }
+
+    private func hotd0gGrant(path: String) -> (ok: Bool, handle: Int64, route: String, error: String) {
+        guard Self.isHotd0gSupported else {
+            return (false, -1, "", "hotd0g is not supported on this iOS version")
+        }
+        let raw = hd_grant_access(path)
+        let dict = raw as? [AnyHashable: Any] ?? [:]
+        let ok = (dict["ok"] as? Bool) ?? ((dict["ok"] as? NSNumber)?.boolValue ?? false)
+        let handle = (dict["handle"] as? NSNumber)?.int64Value ?? -1
+        let route = (dict["route"] as? String) ?? ""
+        let error = (dict["error"] as? String) ?? ""
+        if ok && handle >= 0 {
+            handleLock.lock()
+            hotd0gHandles.insert(handle)
+            handleLock.unlock()
+            return (true, handle, route, "")
+        }
+        return (false, -1, route, error.isEmpty ? "hotd0g grant failed" : error)
     }
 
     func grantAccess(path: String, requireWrite: Bool = true) -> (Bool, Int64, String) {
@@ -281,7 +351,7 @@ final class WorseQueryBridge: @unchecked Sendable {
         let realPath = canonicalRealPath(trimmed)
         let varPath = varSymlinkAliasPath(realPath)
 
-        // Fast path: reuse an active handle if POSIX open and FileManager checks pass.
+        // Fast path: reuse an active handle only when the path is genuinely open.
         if let existing = reuseValidHandle(for: realPath, requireWrite: requireWrite) {
             return (true, existing, "succeeded")
         }
@@ -318,68 +388,118 @@ final class WorseQueryBridge: @unchecked Sendable {
         let altFirst = preferredAltFlags ?? defaultAlt
         let candidatePaths = (varPath != realPath) ? [realPath, varPath] : [realPath]
 
-        func attemptQuery(useAlt: Bool) -> (res: Int64, matchedGroup: String?) {
-            var lastErr: Int64 = -1
-            for groupID in groupsToTry {
-                for candidatePath in candidatePaths {
-                    let r = worse_query(candidatePath, groupID, useAlt, false)
-                    if r >= 0 {
-                        if canOpenTarget(realPath) {
-                            return (r, groupID)
+        func validatePathAccess() -> Bool {
+            if requireWrite {
+                return fm.isReadableFile(atPath: realPath) && fm.isWritableFile(atPath: realPath)
+            }
+            return fm.isReadableFile(atPath: realPath)
+        }
+
+        func attemptWorseQuery() -> (res: Int64, matchedGroup: String?, usedAlt: Bool) {
+            func attempt(useAlt: Bool) -> (res: Int64, matchedGroup: String?) {
+                var lastErr: Int64 = -1
+                for groupID in groupsToTry {
+                    for candidatePath in candidatePaths {
+                        let r = worse_query(candidatePath, groupID, useAlt, false)
+                        if r >= 0 {
+                            if validatePathAccess() {
+                                return (r, groupID)
+                            }
+                            worse_query_release(r)
+                            lastErr = -8
+                            continue
                         }
-                        worse_query_release(r)
-                        lastErr = -8
-                        continue
+                        lastErr = r
+                        if r == -1 || r == -2 {
+                            return (r, nil)
+                        }
                     }
-                    lastErr = r
-                    if r == -1 || r == -2 {
-                        return (r, nil)
+                }
+                return (lastErr, nil)
+            }
+
+            var alt = altFirst
+            var result = attempt(useAlt: altFirst)
+            if result.res < 0 && result.res != -1 && result.res != -2 {
+                let retry = attempt(useAlt: !altFirst)
+                if retry.res >= 0 {
+                    result = retry
+                    alt = !altFirst
+                } else if retry.res != -1 && retry.res != -2 {
+                    result = retry
+                }
+            }
+            return (result.res, result.matchedGroup, alt)
+        }
+
+        var res: Int64 = -1
+        var matchedGroup: String? = nil
+        var usedAlt = altFirst
+        var usedHotd0g = false
+        var hotd0gError = ""
+        var errorString: String? = nil
+
+        func tryHotd0g() -> Bool {
+            let h = hotd0gGrant(path: realPath)
+            if h.ok {
+                if validatePathAccess() {
+                    res = h.handle
+                    matchedGroup = nil
+                    usedHotd0g = true
+                    errorString = nil
+                    return true
+                }
+                releaseHandle(h.handle)
+                hotd0gError = "hotd0g (\(h.route)) granted but path remains inaccessible"
+                return false
+            }
+            hotd0gError = h.error
+            return false
+        }
+
+        func tryWorseQuery() -> Bool {
+            let w = attemptWorseQuery()
+            usedAlt = w.usedAlt
+            if w.res >= 0 {
+                if validatePathAccess() {
+                    res = w.res
+                    matchedGroup = w.matchedGroup
+                    usedHotd0g = false
+                    errorString = nil
+                    return true
+                }
+                worse_query_release(w.res)
+                res = -8
+            } else {
+                res = w.res
+            }
+            errorString = Self.errorMessage(for: res)
+            return false
+        }
+
+        let preferHotd0g = Self.prefersHotd0g && Self.isHotd0gSupported
+        if preferHotd0g {
+            // iOS 27.3 beta 2+ patched worse_query: hotd0g is primary, with the
+            // container-query path retained as a fallback for older 27.3 betas.
+            if !tryHotd0g() {
+                if !tryWorseQuery() {
+                    if !hotd0gError.isEmpty {
+                        errorString = Bi(
+                            "无法获得锁屏容器访问授权（hotd0g: \(hotd0gError)）",
+                            "Cannot grant lock-screen container access (hotd0g: \(hotd0gError))"
+                        )
                     }
                 }
             }
-            return (lastErr, nil)
-        }
-
-        var usedAlt = altFirst
-        var (res, matchedGroup) = attemptQuery(useAlt: altFirst)
-        if res < 0 && res != -1 && res != -2 {
-            let retry = attemptQuery(useAlt: !altFirst)
-            if retry.res >= 0 {
-                res = retry.res
-                matchedGroup = retry.matchedGroup
-                usedAlt = !altFirst
-            } else if retry.res != -1 && retry.res != -2 {
-                res = retry.res
-            }
-        }
-
-        var errorString: String?
-        switch res {
-        case -1: errorString = Bi("无法访问 App Group 容器（请使用保留 App Group 权限的签名工具安装）", "Cannot access App Group container (re-sign with App Group preserved)")
-        case -2: errorString = Bi("解析系统容器函数失败", "Failed to resolve containermanager symbols")
-        case -3: errorString = Bi("创建容器查询句柄失败", "Failed to create container query")
-        case -4: errorString = Bi("创建符号链接失败", "Failed to create symlink")
-        case -5: errorString = Bi("系统沙盒查询被拒绝（当前系统版本可能不支持免电脑直写，你仍可导出 .tendies 使用）", "Sandbox query denied (use .tendies export on this iOS build)")
-        case -6: errorString = Bi("内核未下发沙盒扩展令牌", "Kernel did not issue sandbox extension token")
-        case -7: errorString = Bi("消费沙盒扩展令牌失败", "Failed to consume sandbox extension token")
-        case -8: errorString = Bi("内核未授予目标路径访问权限", "Kernel did not grant open permission for target path")
-        case -255: errorString = Bi("目标容器路径不存在", "Target container path does not exist")
-        default:
-            if res < 0 {
-                errorString = Bi("容器访问授权失败（错误码 \(res)）", "Container access grant failed (code \(res))")
-            }
-        }
-
-        if errorString == nil && requireWrite {
-            if !fm.isReadableFile(atPath: realPath) {
-                errorString = Bi("容器路径仍不可读", "Target path remains unreadable")
-            } else if !fm.isWritableFile(atPath: realPath) {
-                errorString = Bi("容器路径仍不可写", "Target path remains unwritable")
+        } else if !tryWorseQuery() {
+            // Fallback for builds where worse_query fails unexpectedly.
+            if !tryHotd0g(), let existingError = errorString, !hotd0gError.isEmpty {
+                errorString = existingError
             }
         }
 
         if res >= 0 && errorString == nil {
-            if preferredAltFlags == nil {
+            if !usedHotd0g, preferredAltFlags == nil {
                 preferredAltFlags = usedAlt
             }
             if let matchedGroup, !matchedGroup.isEmpty, activeAppGroup != matchedGroup {
@@ -388,7 +508,7 @@ final class WorseQueryBridge: @unchecked Sendable {
 
             handleLock.lock()
             if let old = removeHandleLocked(for: realPath), old >= 0, old != res {
-                worse_query_release(old)
+                releaseHandle(old)
             }
             while activeHandles.count >= maxActiveHandles {
                 guard let victimKey = handleOrder.isEmpty ? activeHandles.keys.first : handleOrder.removeFirst() else {
@@ -396,14 +516,14 @@ final class WorseQueryBridge: @unchecked Sendable {
                 }
                 if let victimHandle = activeHandles.removeValue(forKey: victimKey),
                    victimHandle >= 0, victimHandle != res {
-                    worse_query_release(victimHandle)
+                    releaseHandle(victimHandle)
                 }
             }
             activeHandles[realPath] = res
             handleOrder.append(realPath)
             handleLock.unlock()
         } else if res >= 0 {
-            worse_query_release(res)
+            releaseHandle(res)
         }
 
         if let errorString {
@@ -424,8 +544,8 @@ final class WorseQueryBridge: @unchecked Sendable {
         handleLock.lock()
         let handle = removeHandleLocked(for: realPath)
         handleLock.unlock()
-        if let handle, handle >= 0 {
-            worse_query_release(handle)
+        if let handle {
+            releaseHandle(handle)
         }
     }
 
@@ -435,8 +555,8 @@ final class WorseQueryBridge: @unchecked Sendable {
         activeHandles.removeAll()
         handleOrder.removeAll()
         handleLock.unlock()
-        for handle in handles where handle >= 0 {
-            worse_query_release(handle)
+        for handle in handles {
+            releaseHandle(handle)
         }
     }
 }
