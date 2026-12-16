@@ -1437,7 +1437,6 @@ static BOOL HdExtractCarrierBlob(NSData *b, NSString **outBlob) {
 static BOOL HdCarrier(NSData **outBM, NSString **outBlob) {
     static NSData *cachedBM = nil;
     static NSString *cachedBlob = nil;
-    static BOOL preparedMobileDocuments = NO;
     static NSLock *lock = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ lock = [NSLock new]; });
@@ -1449,12 +1448,10 @@ static BOOL HdCarrier(NSData **outBM, NSString **outBlob) {
         [lock unlock];
         return YES;
     }
-    BOOL shouldPrepare = !preparedMobileDocuments;
-    preparedMobileDocuments = YES;
     [lock unlock];
 
     static NSString *const mobileDocs = @"/private/var/mobile/Library/Mobile Documents";
-    if (shouldPrepare && gProxy) {
+    if (gProxy) {
         // Best effort: obtain a scope for Mobile Documents (and, recursively,
         // its children) so bookmark creation for CloudDocs succeeds. The
         // returned handle is intentionally kept alive for the process.
