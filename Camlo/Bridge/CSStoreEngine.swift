@@ -279,14 +279,32 @@ final class CSStoreEngine: @unchecked Sendable {
         if let bid = Self.readContainerIdentifierPlist(realDir) { return bid }
 
         let wq = WorseQueryBridge.shared
-        let wasActive = wq.hasActiveAccess(path: realDir)
-        guard wq.grantAccess(path: realDir, requireWrite: false).0 else { return nil }
+        var granted: [String] = []
         defer {
-            if !wasActive { wq.releaseAccess(path: realDir) }
+            for g in granted.reversed() { wq.releaseAccess(path: g) }
         }
 
-        if let bid = Self.readContainerIdentifierXattr(realDir) { return bid }
-        return Self.readContainerIdentifierPlist(realDir)
+        // Sandbox extensions are path-scoped: granting a container directory
+        // does not make its metadata plist readable. Grant the plist itself.
+        for metaName in [".com.apple.mobile_container_manager.metadata.plist",
+                         "com.apple.mobile_container_manager.metadata.plist"] {
+            let plistPath = realDir + "/" + metaName
+            let g = wq.grantAccess(path: plistPath, requireWrite: false)
+            if !g.0 { continue }
+            granted.append(plistPath)
+            if let bid = Self.readContainerIdentifierPlist(realDir) { return bid }
+            if let bid = Self.readContainerIdentifierXattr(realDir) { return bid }
+            break
+        }
+
+        // Fallback: grant the container dir itself and retry xattr.
+        let g = wq.grantAccess(path: realDir, requireWrite: false)
+        if g.0 {
+            granted.append(realDir)
+            if let bid = Self.readContainerIdentifierXattr(realDir) { return bid }
+            if let bid = Self.readContainerIdentifierPlist(realDir) { return bid }
+        }
+        return nil
     }
 
     /// Enumerates `/private/var/mobile/Containers/Data/Application` directly after
@@ -296,18 +314,35 @@ final class CSStoreEngine: @unchecked Sendable {
     private func resolveViaContainerEnumeration(targetBID: String) -> String {
         let wq = WorseQueryBridge.shared
         let appRoot = "/private/var/mobile/Containers/Data/Application"
-        guard wq.grantAccess(path: appRoot, requireWrite: false).0 else { return "" }
-        guard let names = try? fm.contentsOfDirectory(atPath: appRoot) else { return "" }
+        let rootGrant = wq.grantAccess(path: appRoot, requireWrite: false)
+        guard rootGrant.0 else {
+            Hotd0gLogStore.shared.append("[camlo] enum: root grant failed: \(rootGrant.2)")
+            return ""
+        }
+        guard let names = try? fm.contentsOfDirectory(atPath: appRoot) else {
+            Hotd0gLogStore.shared.append("[camlo] enum: cannot list \(appRoot)")
+            return ""
+        }
+        Hotd0gLogStore.shared.append("[camlo] enum: \(names.count) container entries")
+        var bidCount = 0
+        var nilSamples: [String] = []
         for name in names {
             guard !name.isEmpty, name != ".", name != ".." else { continue }
             let dir = appRoot + "/" + name
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else { continue }
-            if let bid = readBundleIDFromContainer(dir),
-               bid.caseInsensitiveCompare(targetBID) == .orderedSame {
-                return Self.normalizeVarPath(dir)
+            if let bid = readBundleIDFromContainer(dir) {
+                bidCount += 1
+                if bidCount <= 8 {
+                    Hotd0gLogStore.shared.append("[camlo] enum: \(name) = \(bid)")
+                }
+                if bid.caseInsensitiveCompare(targetBID) == .orderedSame {
+                    Hotd0gLogStore.shared.append("[camlo] enum: FOUND \(bid) -> \(name)")
+                    return Self.normalizeVarPath(dir)
+                }
+            } else if nilSamples.count < 4 {
+                nilSamples.append(name)
             }
         }
+        Hotd0gLogStore.shared.append("[camlo] enum done: bids=\(bidCount) nil=\(names.count - bidCount) samples=\(nilSamples.joined(separator: ","))")
         return ""
     }
 

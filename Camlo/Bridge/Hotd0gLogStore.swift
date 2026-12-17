@@ -14,7 +14,7 @@ final class Hotd0gLogStore: @unchecked Sendable {
     private let lock = NSLock()
     private var lines: [String] = []
     private var started = false
-    private let maxLines = 240
+    private let maxLines = 2000
 
     private init() {}
 

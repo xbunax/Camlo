@@ -1536,9 +1536,8 @@ static NSDictionary *HdGrantFromBookmark(NSData *bm, NSString *route, NSString *
         return @{ @"ok": @NO, @"handle": @(-1), @"route": route ?: @"",
                   @"error": e };
     }
-    L(@"hd_grant(%@): resolved %@ token=%@ (%lu B) handles=%lu", route ?: @"?",
-      r[@"url"] ?: @"?", r[@"tokenClass"] ?: @"?", (unsigned long)[handles count],
-      (unsigned long)handles.count);
+    L(@"hd_grant(%@): resolved %@ token=%@ handles=%lu", route ?: @"?",
+      r[@"url"] ?: @"?", r[@"tokenClass"] ?: @"?", (unsigned long)handles.count);
 
     NSString *resolvedRaw = [r[@"url"] isKindOfClass:NSString.class] ? r[@"url"] : @"";
     NSString *resolved = resolvedRaw.length
