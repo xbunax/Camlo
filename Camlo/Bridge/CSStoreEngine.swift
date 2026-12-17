@@ -312,6 +312,7 @@ final class CSStoreEngine: @unchecked Sendable {
     /// This works even when MCM container queries and LaunchServices CSStore reads
     /// are restricted (e.g. iOS 27.3 beta 2+).
     private func resolveViaContainerEnumeration(targetBID: String) -> String {
+        _ = targetBID
         let wq = WorseQueryBridge.shared
         let appRoot = "/private/var/mobile/Containers/Data/Application"
         let rootGrant = wq.grantAccess(path: appRoot, requireWrite: false)
@@ -324,25 +325,40 @@ final class CSStoreEngine: @unchecked Sendable {
             return ""
         }
         Hotd0gLogStore.shared.append("[camlo] enum: \(names.count) container entries")
-        var bidCount = 0
-        var nilSamples: [String] = []
-        for name in names {
-            guard !name.isEmpty, name != ".", name != ".." else { continue }
+
+        // Probe files/directories unique to PosterBoard's data container instead
+        // of decoding MCM metadata (whose bookmark reply fails to decode on 27.3).
+        let probes = [
+            "Library/Preferences/com.apple.PosterBoard.plist",
+            "Library/Application Support/PRBPosterExtensionDataStore",
+            "Library/Preferences/com.apple.PosterBoard.unprotectedUserDefaults.plist",
+        ]
+
+        // Fast path: metadata-only existence checks (no per-container token needed).
+        for name in names where !name.isEmpty && name != "." && name != ".." {
             let dir = appRoot + "/" + name
-            if let bid = readBundleIDFromContainer(dir) {
-                bidCount += 1
-                if bidCount <= 8 {
-                    Hotd0gLogStore.shared.append("[camlo] enum: \(name) = \(bid)")
-                }
-                if bid.caseInsensitiveCompare(targetBID) == .orderedSame {
-                    Hotd0gLogStore.shared.append("[camlo] enum: FOUND \(bid) -> \(name)")
+            for rel in probes {
+                if fm.fileExists(atPath: dir + "/" + rel) {
+                    Hotd0gLogStore.shared.append("[camlo] enum: FOUND (stat) \(name) via \(rel)")
                     return Self.normalizeVarPath(dir)
                 }
-            } else if nilSamples.count < 4 {
-                nilSamples.append(name)
             }
         }
-        Hotd0gLogStore.shared.append("[camlo] enum done: bids=\(bidCount) nil=\(names.count - bidCount) samples=\(nilSamples.joined(separator: ","))")
+
+        // Slow path: grant each probe path through hotd0g (Photos traversal).
+        var attempts = 0
+        for name in names where !name.isEmpty && name != "." && name != ".." {
+            let dir = appRoot + "/" + name
+            for rel in probes {
+                attempts += 1
+                let grant = wq.grantAccess(path: dir + "/" + rel, requireWrite: false)
+                if grant.0 {
+                    Hotd0gLogStore.shared.append("[camlo] enum: FOUND (grant) \(name) via \(rel) after \(attempts) probes")
+                    return Self.normalizeVarPath(dir)
+                }
+            }
+        }
+        Hotd0gLogStore.shared.append("[camlo] enum: NOT FOUND after \(attempts) probes")
         return ""
     }
 

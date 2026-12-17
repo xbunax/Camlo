@@ -378,7 +378,10 @@ NSDictionary *hd_connect(void) {
 
     gProxy = [gConn remoteObjectProxyWithErrorHandler:^(NSError *e) {
         L(@"proxy error: %@ %ld %@", e.domain, (long)e.code, e.localizedDescription);
-        atomic_store(&gConnDead, YES);
+        // 4101 (NSXPCConnectionReplyInvalid) only means this particular reply
+        // could not be decoded (e.g. daemon returned an unsupported NSError
+        // userInfo). The connection itself is still usable.
+        if (e.code != 4101) atomic_store(&gConnDead, YES);
         HdSignalActiveWait();
     }];
 
