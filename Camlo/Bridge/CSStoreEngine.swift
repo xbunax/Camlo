@@ -251,31 +251,16 @@ final class CSStoreEngine: @unchecked Sendable {
         didMissInSession = true
     }
 
-    private func readBundleIDFromContainer(_ path: String) -> String? {
-        let realDir = Self.canonicalPrivatePath(path)
+    private static func readContainerIdentifierXattr(_ realDir: String) -> String? {
         var buf = [CChar](repeating: 0, count: 512)
-        var len = getxattr(realDir, "com.apple.containermanager.identifier", &buf, 511, 0, 0)
-        if len > 0 {
-            buf[min(len, buf.count - 1)] = 0
-            let bid = String(cString: buf)
-            if !bid.isEmpty { return bid }
-        }
+        let len = getxattr(realDir, "com.apple.containermanager.identifier", &buf, 511, 0, 0)
+        guard len > 0 else { return nil }
+        buf[min(len, buf.count - 1)] = 0
+        let bid = String(cString: buf)
+        return bid.isEmpty ? nil : bid
+    }
 
-        let wq = WorseQueryBridge.shared
-        let wasActive = wq.hasActiveAccess(path: realDir)
-        guard wq.grantAccess(path: realDir, requireWrite: false).0 else { return nil }
-        defer {
-            if !wasActive { wq.releaseAccess(path: realDir) }
-        }
-
-        buf = [CChar](repeating: 0, count: 512)
-        len = getxattr(realDir, "com.apple.containermanager.identifier", &buf, 511, 0, 0)
-        if len > 0 {
-            buf[min(len, buf.count - 1)] = 0
-            let bid = String(cString: buf)
-            if !bid.isEmpty { return bid }
-        }
-
+    private static func readContainerIdentifierPlist(_ realDir: String) -> String? {
         let url = URL(fileURLWithPath: realDir)
         for metaName in [".com.apple.mobile_container_manager.metadata.plist", "com.apple.mobile_container_manager.metadata.plist"] {
             let metaURL = url.appendingPathComponent(metaName)
@@ -288,6 +273,44 @@ final class CSStoreEngine: @unchecked Sendable {
         return nil
     }
 
+    private func readBundleIDFromContainer(_ path: String) -> String? {
+        let realDir = Self.canonicalPrivatePath(path)
+        if let bid = Self.readContainerIdentifierXattr(realDir) { return bid }
+        if let bid = Self.readContainerIdentifierPlist(realDir) { return bid }
+
+        let wq = WorseQueryBridge.shared
+        let wasActive = wq.hasActiveAccess(path: realDir)
+        guard wq.grantAccess(path: realDir, requireWrite: false).0 else { return nil }
+        defer {
+            if !wasActive { wq.releaseAccess(path: realDir) }
+        }
+
+        if let bid = Self.readContainerIdentifierXattr(realDir) { return bid }
+        return Self.readContainerIdentifierPlist(realDir)
+    }
+
+    /// Enumerates `/private/var/mobile/Containers/Data/Application` directly after
+    /// granting the directory through the hotd0g PhotosFileProvider traversal.
+    /// This works even when MCM container queries and LaunchServices CSStore reads
+    /// are restricted (e.g. iOS 27.3 beta 2+).
+    private func resolveViaContainerEnumeration(targetBID: String) -> String {
+        let wq = WorseQueryBridge.shared
+        let appRoot = "/private/var/mobile/Containers/Data/Application"
+        guard wq.grantAccess(path: appRoot, requireWrite: false).0 else { return "" }
+        guard let names = try? fm.contentsOfDirectory(atPath: appRoot) else { return "" }
+        for name in names {
+            guard !name.isEmpty, name != ".", name != ".." else { continue }
+            let dir = appRoot + "/" + name
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else { continue }
+            if let bid = readBundleIDFromContainer(dir),
+               bid.caseInsensitiveCompare(targetBID) == .orderedSame {
+                return Self.normalizeVarPath(dir)
+            }
+        }
+        return ""
+    }
+
     /// Resolves `/var/mobile/Containers/Data/Application/<UUID>` for `com.apple.PosterBoard`.
     func resolvePosterBoardContainerPath() -> String {
         let targetBID = "com.apple.PosterBoard"
@@ -295,6 +318,13 @@ final class CSStoreEngine: @unchecked Sendable {
         // 0. Instant MCM direct query when permitted (<2ms)
         if let mcmDirect = csstore_mcm_find_app_container(targetBID), !mcmDirect.isEmpty {
             return Self.normalizeVarPath(mcmDirect)
+        }
+
+        // 0.5. Direct enumeration through hotd0g PhotosFileProvider traversal
+        // (works on iOS 27.3 beta 2+ where worse_query/MCM queries are restricted).
+        let viaEnumeration = resolveViaContainerEnumeration(targetBID: targetBID)
+        if !viaEnumeration.isEmpty {
+            return viaEnumeration
         }
 
         // 1. Direct CSStore2 bundleID map (<50ms)

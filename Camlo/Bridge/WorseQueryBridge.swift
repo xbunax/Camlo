@@ -24,6 +24,7 @@ final class WorseQueryBridge: @unchecked Sendable {
     private(set) var activeAppGroup: String = ""
 
     private init() {
+        Hotd0gLogStore.shared.start()
         let detected = Self.detectAppGroups(fm: fm)
         self.usableAppGroups = detected.usable
         self.activeAppGroup = detected.primary

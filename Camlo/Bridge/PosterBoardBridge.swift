@@ -264,15 +264,32 @@ final class PosterBoardBridge: ObservableObject {
                         resolvedPath = check.missing ? "" : CSStoreEngine.normalizeVarPath(found)
                         lastDiagnosticError = check.message
                     }
-                } else if forceRescan && !previousPath.isEmpty {
-                    let check = Self.verifyPosterBoardContainer(previousPath)
-                    if check.ok {
-                        granted = true
-                        resolvedPath = CSStoreEngine.normalizeVarPath(previousPath)
-                    } else {
-                        previousMissing = check.missing
-                        if !check.missing {
-                            lastDiagnosticError = check.message
+                } else {
+                    if forceRescan && !previousPath.isEmpty {
+                        let check = Self.verifyPosterBoardContainer(previousPath)
+                        if check.ok {
+                            granted = true
+                            resolvedPath = CSStoreEngine.normalizeVarPath(previousPath)
+                        } else {
+                            previousMissing = check.missing
+                            if !check.missing {
+                                lastDiagnosticError = check.message
+                            }
+                        }
+                    }
+                    if lastDiagnosticError.isEmpty && !granted {
+                        let appRoot = "/private/var/mobile/Containers/Data/Application"
+                        let probe = wq.grantAccess(path: appRoot, requireWrite: false)
+                        if !probe.0 {
+                            lastDiagnosticError = Bi(
+                                "容器目录授权失败：\(probe.2)",
+                                "Container directory grant failed: \(probe.2)"
+                            )
+                        } else {
+                            lastDiagnosticError = Bi(
+                                "已可访问应用容器目录但未找到 PosterBoard，请先打开锁屏编辑（唤起 PosterBoard）后重试",
+                                "App containers are accessible but PosterBoard was not found; open the Lock Screen editor (launch PosterBoard) then rescan"
+                            )
                         }
                     }
                 }

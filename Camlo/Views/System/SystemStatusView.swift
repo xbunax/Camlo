@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct SystemStatusView: View {
     @ObservedObject private var localization = LocalizationManager.shared
@@ -136,6 +137,36 @@ struct SystemStatusView: View {
                     Text(Bi("画廊维护与安全清理", "Gallery Maintenance & Cleanup"))
                 } footer: {
                     Text(Bi("「系统已装锁屏视觉管理」可直接预览 .atx 系统快照与 .ca 图层缩略图并单个或批量移除。「仅清理开幕写入的壁纸」仅删除 Camlo 追踪记录或旧版 .camlo_origin 标记的描述符，不误删系统原生壁纸。", "Installed Lock Screens Manager previews .atx snapshots & CAML layers for precise removal. Camlo-only cleanup removes tracked Camlo descriptors without touching stock wallpapers."))
+                }
+
+                // 2.5 hotd0g Diagnostics (shown when direct apply is not ready)
+                if !bridge.hasContainerAccess {
+                    Section {
+                        let lines = Array(Hotd0gLogStore.shared.snapshot().suffix(18))
+                        if lines.isEmpty {
+                            Text(Bi("暂无 hotd0g 诊断日志", "No hotd0g logs yet"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ScrollView {
+                                Text(lines.joined(separator: "\n"))
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxHeight: 220)
+                        }
+                        Button {
+                            UIPasteboard.general.string = Hotd0gLogStore.shared.joinedText
+                            alertTitle = Bi("已复制诊断日志", "Diagnostics Copied")
+                            alertMessage = Bi("可将日志发送给开发者排查 iOS 27.3 直写问题。", "Send the log to help diagnose iOS 27.3 direct apply.")
+                            showAlert = true
+                        } label: {
+                            Label(Bi("复制 hotd0g 诊断日志", "Copy hotd0g Diagnostics"), systemImage: "doc.on.doc")
+                        }
+                    } header: {
+                        Text(Bi("hotd0g 直写诊断", "hotd0g Direct Apply Diagnostics"))
+                    }
                 }
 
                 // 3. Language & Preferences
